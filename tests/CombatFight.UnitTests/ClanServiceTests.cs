@@ -1,22 +1,2 @@
-using CombatFight.Application.Features.Clans;
-using CombatFight.Domain.Enums;
-using CombatFight.Domain.Factories;
-
-namespace CombatFight.UnitTests;
-
-public sealed class ClanServiceTests
-{
-    [Fact]
-    public void Players_can_create_join_and_leave_clan()
-    {
-        var owner = StarterAccountFactory.Create(1, "Owner", CharacterType.Lion);
-        var member = StarterAccountFactory.Create(2, "Member", CharacterType.Wolf);
-        var clans = new ClanService();
-
-        Assert.True(clans.Create(owner, "Night Wolves").Success);
-        Assert.True(clans.Join(member, "night wolves").Success);
-        Assert.Equal(2, clans.GetFor(owner)!.MemberIds.Count);
-        Assert.True(clans.Leave(member).Success);
-        Assert.Null(member.ClanName);
-    }
-}
+﻿using CombatFight.Application.Features.Clans;using CombatFight.Domain.Enums;using CombatFight.Domain.Factories;namespace CombatFight.UnitTests;
+public sealed class ClanServiceTests{[Fact]public async Task Players_can_create_join_and_leave_clan(){var o=StarterAccountFactory.Create(1,"Owner",CharacterType.Lion);var m=StarterAccountFactory.Create(2,"Member",CharacterType.Wolf);var s=new ClanService(new InMemoryClanStore());Assert.True((await s.CreateAsync(o,"Night Wolves")).Success);Assert.True((await s.JoinAsync(m,"night wolves")).Success);Assert.Equal(2,(await s.GetForAsync(o))!.MemberIds.Count);Assert.True((await s.LeaveAsync(m)).Success);Assert.Null(m.ClanName);}}

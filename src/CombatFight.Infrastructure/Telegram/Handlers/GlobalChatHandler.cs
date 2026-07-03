@@ -10,7 +10,8 @@ public sealed class GlobalChatHandler
 {
     private readonly GlobalChatService _chat;
     private readonly IPlayerService _players;
-    public GlobalChatHandler(GlobalChatService chat, IPlayerService players) { _chat = chat; _players = players; }
+    private readonly IChatMessageStore _messages;
+    public GlobalChatHandler(GlobalChatService chat, IPlayerService players, IChatMessageStore messages) { _chat = chat; _players = players; _messages = messages; }
     public bool IsActive(long id) => _chat.IsActive(id);
 
     public async Task EnterAsync(ITelegramBotClient bot, Message message, CancellationToken token)
@@ -36,7 +37,8 @@ public sealed class GlobalChatHandler
             return;
         }
         if (!_chat.CanSend(sender.TelegramId)) { await bot.SendMessage(message.Chat.Id, "Slow down — one message every 2 seconds.", cancellationToken: token); return; }
-        var text = message.Text?.Trim(); if (string.IsNullOrWhiteSpace(text)) return;
+        var text = message.Text?.Trim(); if (string.IsNullOrWhiteSpace(text)) return; if (text.Length > 1000) { await bot.SendMessage(message.Chat.Id, "Message is too long.", cancellationToken: token); return; }
+        await _messages.SaveAsync(new CombatFight.Domain.Entities.GlobalChatMessage { SenderPlayerId=sender.Id, MessageText=text, CreatedAtUtc=DateTime.UtcNow }, token);
         foreach (var memberId in _chat.GetMemberIds())
         {
             try { await bot.SendMessage(memberId, $"💬 {sender.Username}: {text}", cancellationToken: token); } catch { }

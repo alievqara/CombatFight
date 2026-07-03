@@ -1,0 +1,19 @@
+using CombatFight.Application.Features.Clans;
+using CombatFight.Domain.Entities;
+using CombatFight.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+namespace CombatFight.Persistence.Repositories;
+public sealed class EfClanStore : IClanStore
+{
+    private readonly IDbContextFactory<CombatFightDbContext> _factory;public EfClanStore(IDbContextFactory<CombatFightDbContext> factory)=>_factory=factory;
+    public async Task<bool>NameExistsAsync(string name,CancellationToken ct=default){await using var db=await _factory.CreateDbContextAsync(ct);return await db.Clans.AnyAsync(x=>x.NormalizedName==name,ct);}
+    public async Task<ClanResult>CreateAsync(Player player,string name,string normalized,CancellationToken ct=default)
+    {await using var db=await _factory.CreateDbContextAsync(ct);await using var tx=await db.Database.BeginTransactionAsync(ct);if(await db.ClanMembers.AnyAsync(x=>x.PlayerId==player.Id,ct))return new(false,"You are already in a clan.");var clan=new Clan{Name=name,NormalizedName=normalized,OwnerPlayerId=player.Id};clan.Members.Add(new ClanMember{ClanId=clan.Id,PlayerId=player.Id,Role=ClanRole.Owner});db.Clans.Add(clan);await db.Players.Where(x=>x.Id==player.Id).ExecuteUpdateAsync(x=>x.SetProperty(p=>p.ClanName,name),ct);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);player.ClanName=name;return new(true,$"✅ Clan {name} created!",clan);}
+    public async Task<ClanResult>JoinAsync(Player player,string normalized,CancellationToken ct=default)
+    {await using var db=await _factory.CreateDbContextAsync(ct);await using var tx=await db.Database.BeginTransactionAsync(ct);if(await db.ClanMembers.AnyAsync(x=>x.PlayerId==player.Id,ct))return new(false,"Leave your current clan first.");var clan=await db.Clans.Include(x=>x.Members).SingleOrDefaultAsync(x=>x.NormalizedName==normalized,ct);if(clan is null)return new(false,"Clan not found.");if(clan.Members.Count>=100)return new(false,"This clan is full.");db.ClanMembers.Add(new ClanMember{ClanId=clan.Id,PlayerId=player.Id});await db.Players.Where(x=>x.Id==player.Id).ExecuteUpdateAsync(x=>x.SetProperty(p=>p.ClanName,clan.Name),ct);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);player.ClanName=clan.Name;return new(true,$"✅ You joined {clan.Name}.",clan);}
+    public async Task<ClanResult>LeaveAsync(Player player,CancellationToken ct=default)
+    {await using var db=await _factory.CreateDbContextAsync(ct);await using var tx=await db.Database.BeginTransactionAsync(ct);var member=await db.ClanMembers.SingleOrDefaultAsync(x=>x.PlayerId==player.Id,ct);if(member is null)return new(false,"You are not in a clan.");var clan=await db.Clans.Include(x=>x.Members).SingleAsync(x=>x.Id==member.ClanId,ct);db.ClanMembers.Remove(member);var remaining=clan.Members.Where(x=>x.Id!=member.Id).OrderBy(x=>x.JoinedAtUtc).ToArray();if(member.Role==ClanRole.Owner){if(remaining.Length==0)db.Clans.Remove(clan);else{remaining[0].Role=ClanRole.Owner;clan.OwnerPlayerId=remaining[0].PlayerId;}}await db.Players.Where(x=>x.Id==player.Id).ExecuteUpdateAsync(x=>x.SetProperty(p=>p.ClanName,(string?)null),ct);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);player.ClanName=null;return new(true,"You left the clan.");}
+    public async Task<Clan?>GetForAsync(Player player,CancellationToken ct=default){await using var db=await _factory.CreateDbContextAsync(ct);return await db.Clans.AsNoTracking().Include(x=>x.Members).FirstOrDefaultAsync(x=>x.Members.Any(m=>m.PlayerId==player.Id),ct);}
+    public async Task<IReadOnlyCollection<Clan>>GetRankingsAsync(CancellationToken ct=default){await using var db=await _factory.CreateDbContextAsync(ct);return await db.Clans.AsNoTracking().Include(x=>x.Members).OrderByDescending(x=>x.Score).ThenByDescending(x=>x.Members.Count).Take(100).ToArrayAsync(ct);}
+    public async Task<int>CountAsync(CancellationToken ct=default){await using var db=await _factory.CreateDbContextAsync(ct);return await db.Clans.CountAsync(ct);}
+}

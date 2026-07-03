@@ -15,11 +15,12 @@ public sealed class ArenaHandler
     private readonly PresenceService _presence;
     private readonly DuelInvitationService _invites;
     private readonly BattleService _battles;
+    private readonly IBattleHistoryStore _history;
     private readonly ConcurrentDictionary<long, int> _pages = new();
     private readonly ConcurrentDictionary<long, byte> _searching = new();
 
-    public ArenaHandler(IPlayerService players, PresenceService presence, DuelInvitationService invites, BattleService battles)
-    { _players = players; _presence = presence; _invites = invites; _battles = battles; }
+    public ArenaHandler(IPlayerService players, PresenceService presence, DuelInvitationService invites, BattleService battles, IBattleHistoryStore history)
+    { _players = players; _presence = presence; _invites = invites; _battles = battles; _history = history; }
 
     public bool IsAwaitingSearch(long id) => _searching.ContainsKey(id);
 
@@ -72,6 +73,8 @@ public sealed class ArenaHandler
         await InviteByNickname(bot, message, message.Text?.Trim() ?? string.Empty, token);
     }
 
+    public Task InviteFriendAsync(ITelegramBotClient bot, Message message, CombatFight.Domain.Entities.Player target, CancellationToken token) => InviteByNickname(bot, message, target.Username, token);
+
     private async Task InviteByNickname(ITelegramBotClient bot, Message message, string nickname, CancellationToken token)
     {
         var challenger = await _players.GetByTelegramIdAsync(message.From!.Id);
@@ -95,6 +98,7 @@ public sealed class ArenaHandler
         if (challenger is null || target is null || _battles.IsInBattle(challenger.TelegramId))
         { await bot.SendMessage(message.Chat.Id, "Duel is no longer available.", cancellationToken: token); return; }
         var result = _battles.Start(challenger, target);
+        if (result.Record is not null) await _history.SaveAsync(result.Record, token);
         await bot.SendMessage(challenger.TelegramId, result.Message, replyMarkup: BattleKeyboard.Get(), cancellationToken: token);
         await bot.SendMessage(target.TelegramId, result.Message, replyMarkup: BattleKeyboard.Get(), cancellationToken: token);
     }

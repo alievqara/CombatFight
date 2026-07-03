@@ -1,0 +1,22 @@
+﻿[Unit]
+Description=CombatFight Telegram RPG Bot
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+WorkingDirectory=/opt/combatfight/app
+ExecStart=/usr/bin/dotnet /opt/combatfight/app/CombatFight.API.dll
+EnvironmentFile=/etc/combatfight/combatfight.env
+User=combatfight
+Group=combatfight
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/log/combatfight
+
+[Install]
+WantedBy=multi-user.target

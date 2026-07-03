@@ -17,7 +17,7 @@ public sealed class BattleService
         var session = new BattleSession(first, second, MaxHealth(first), MaxHealth(second));
         _sessions[first.TelegramId] = session; _sessions[second.TelegramId] = session;
         return Result(true, false, true, Status(session,
-            "⚔ DUEL STARTED ⚔" + Environment.NewLine + "Choose one attack zone and one defense zone, then submit the round."), first, second);
+            "⚔ DUEL STARTED ⚔" + Environment.NewLine + "Choose one attack zone and one defense zone, then submit the round."), first, second, session.Record);
     }
 
     public bool IsInBattle(long id) => _sessions.ContainsKey(id);
@@ -92,6 +92,7 @@ public sealed class BattleService
         var firstDamage = CalculateDamage(s.First, s.Second, s.FirstChoice.Attack!.Value, s.SecondChoice.Defense!.Value);
         var secondDamage = CalculateDamage(s.Second, s.First, s.SecondChoice.Attack!.Value, s.FirstChoice.Defense!.Value);
         s.SecondHealth -= firstDamage.Damage; s.FirstHealth -= secondDamage.Damage;
+        s.Record.Rounds.Add(new BattleRoundRecord { BattleId=s.Record.Id, RoundNumber=s.Round, PlayerOneAttackZone=s.FirstChoice.Attack.Value.ToString(), PlayerOneDefenseZone=s.FirstChoice.Defense!.Value.ToString(), PlayerTwoAttackZone=s.SecondChoice.Attack.Value.ToString(), PlayerTwoDefenseZone=s.SecondChoice.Defense!.Value.ToString(), PlayerOneDamage=firstDamage.Damage, PlayerTwoDamage=secondDamage.Damage, PlayerOneHealthAfter=Math.Max(0,s.FirstHealth), PlayerTwoHealthAfter=Math.Max(0,s.SecondHealth) });
         var log = $"ROUND {s.Round}" + Environment.NewLine +
             $"{s.First.Username} attacked {s.FirstChoice.Attack}: {firstDamage.Text}" + Environment.NewLine +
             $"{s.Second.Username} attacked {s.SecondChoice.Attack}: {secondDamage.Text}";
@@ -101,7 +102,7 @@ public sealed class BattleService
         if (s.FirstHealth <= 0) return Finish(s, s.Second, s.First, log);
 
         s.Round++; s.FirstChoice = new(); s.SecondChoice = new();
-        return Result(true, false, true, Status(s, log + Environment.NewLine + Environment.NewLine + "Next round: choose attack and defense."), s.First, s.Second);
+        return Result(true, false, true, Status(s, log + Environment.NewLine + Environment.NewLine + "Next round: choose attack and defense."), s.First, s.Second, s.Record);
     }
 
     private static DamageResult CalculateDamage(Player attacker, Player defender, AttackZone attackZone, DefenseZone defenseZone)
@@ -124,22 +125,22 @@ public sealed class BattleService
         winner.RefreshDailyCounters(); winner.ArenaWins++; winner.DailyWins++;
         winner.Gold += winner.IsVip ? 375 : 250; winner.AddExperience(winner.IsVip ? 300 : 200);
         loser.ArenaLosses++; loser.AddExperience(50);
-        winner.ArenaRank = Rank(winner.ArenaWins); loser.ArenaRank = Rank(loser.ArenaWins);
+        winner.ArenaRank = Rank(winner.ArenaWins); loser.ArenaRank = Rank(loser.ArenaWins); s.Record.Status=BattleStatus.Completed; s.Record.WinnerPlayerId=winner.Id; s.Record.FinishedAtUtc=DateTime.UtcNow;
         Remove(s);
-        return Result(true, true, true, Status(s, log) + Environment.NewLine + Environment.NewLine + $"🏆 {winner.Username} WINS!" + Environment.NewLine + $"Reward: {(winner.IsVip ? 375 : 250)} Gold + {(winner.IsVip ? 300 : 200)} XP", s.First, s.Second);
+        return Result(true, true, true, Status(s, log) + Environment.NewLine + Environment.NewLine + $"🏆 {winner.Username} WINS!" + Environment.NewLine + $"Reward: {(winner.IsVip ? 375 : 250)} Gold + {(winner.IsVip ? 300 : 200)} XP", s.First, s.Second, s.Record);
     }
 
     private BattleResult FinishDraw(BattleSession s, string log)
     {
-        s.First.AddExperience(100); s.Second.AddExperience(100); Remove(s);
-        return Result(true, true, true, Status(s, log) + Environment.NewLine + Environment.NewLine + "🤝 DRAW! Both players receive 100 XP.", s.First, s.Second);
+        s.First.AddExperience(100); s.Second.AddExperience(100); s.Record.Status=BattleStatus.Completed; s.Record.FinishedAtUtc=DateTime.UtcNow; Remove(s);
+        return Result(true, true, true, Status(s, log) + Environment.NewLine + Environment.NewLine + "🤝 DRAW! Both players receive 100 XP.", s.First, s.Second, s.Record);
     }
 
     private void Remove(BattleSession s) { _sessions.TryRemove(s.First.TelegramId, out _); _sessions.TryRemove(s.Second.TelegramId, out _); }
     private bool TrySession(long id, out BattleSession session, out BattleResult? error)
     { if (_sessions.TryGetValue(id, out var found)) { session = found; error = null; return true; } session = null!; error = new(false, true, false, "No active battle.", id, id); return false; }
-    private static BattleResult Private(BattleSession s, long id, bool ok, string text) => new(ok, false, false, text, id, id);
-    private static BattleResult Result(bool ok, bool done, bool broadcast, string text, Player one, Player two) => new(ok, done, broadcast, text, one.TelegramId, two.TelegramId);
+    private static BattleResult Private(BattleSession s, long id, bool ok, string text) => new(ok, false, false, text, id, id, s.Record);
+    private static BattleResult Result(bool ok, bool done, bool broadcast, string text, Player one, Player two, BattleRecord? record = null) => new(ok, done, broadcast, text, one.TelegramId, two.TelegramId, record);
     private static Player Player(BattleSession s, long id) => s.First.TelegramId == id ? s.First : s.Second;
     private static RoundChoice Choice(BattleSession s, long id) => s.First.TelegramId == id ? s.FirstChoice : s.SecondChoice;
     private static int Health(BattleSession s, long id) => s.First.TelegramId == id ? s.FirstHealth : s.SecondHealth;
@@ -154,8 +155,8 @@ public sealed class BattleService
     private sealed class RoundChoice { public AttackZone? Attack { get; set; } public DefenseZone? Defense { get; set; } public bool Submitted { get; set; } public bool UsedPotion { get; set; } }
     private sealed class BattleSession
     {
-        public BattleSession(Player first, Player second, int firstHp, int secondHp) { First = first; Second = second; FirstHealth = firstHp; SecondHealth = secondHp; }
-        public object Sync { get; } = new(); public Player First { get; } public Player Second { get; }
+        public BattleSession(Player first, Player second, int firstHp, int secondHp) { First = first; Second = second; FirstHealth = firstHp; SecondHealth = secondHp; Record = new BattleRecord { PlayerOneId=first.Id, PlayerTwoId=second.Id, Status=BattleStatus.Active, StartedAtUtc=DateTime.UtcNow }; }
+        public object Sync { get; } = new(); public Player First { get; } public Player Second { get; } public BattleRecord Record { get; }
         public int FirstHealth { get; set; } public int SecondHealth { get; set; } public int Round { get; set; } = 1;
         public RoundChoice FirstChoice { get; set; } = new(); public RoundChoice SecondChoice { get; set; } = new();
     }

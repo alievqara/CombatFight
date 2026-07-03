@@ -13,8 +13,9 @@ public sealed class GameMenuHandler
     private readonly ShopService _shop;
     private readonly RewardService _rewards;
     private readonly ClanService _clans;
-    public GameMenuHandler(IPlayerService players, ShopService shop, RewardService rewards, ClanService clans)
-    { _players = players; _shop = shop; _rewards = rewards; _clans = clans; }
+    private readonly ILocalizationService _text;
+    public GameMenuHandler(IPlayerService players, ShopService shop, RewardService rewards, ClanService clans, ILocalizationService text)
+    { _players = players; _shop = shop; _rewards = rewards; _clans = clans; _text = text; }
 
     public async Task HandleMenuAsync(MenuCommand command, ITelegramBotClient bot, Message message, CancellationToken token)
     {
@@ -32,10 +33,10 @@ public sealed class GameMenuHandler
             case MenuCommand.Pets: await bot.SendMessage(message.Chat.Id, player.ActivePet is null ? "🐾 Wolf Cub · 500 Gold · +2 Damage" : $"🐾 Active: {player.ActivePet}", replyMarkup: FeatureKeyboards.Pet(), cancellationToken: token); break;
             case MenuCommand.Mounts: await bot.SendMessage(message.Chat.Id, player.ActiveMount is null ? "🐎 Horse · 800 Gold · +2 Speed" : $"🐎 Active: {player.ActiveMount}", replyMarkup: FeatureKeyboards.Mount(), cancellationToken: token); break;
             case MenuCommand.Rewards: await bot.SendMessage(message.Chat.Id, $"🎁 REWARDS · Gold: {player.Gold}", replyMarkup: FeatureKeyboards.Rewards(), cancellationToken: token); break;
-            case MenuCommand.Language: await bot.SendMessage(message.Chat.Id, "Choose language / Dil seçin / Dil seçin:", replyMarkup: LanguageKeyboard.Get(), cancellationToken: token); break;
+            case MenuCommand.Language: await bot.SendMessage(message.Chat.Id, _text.Get(player.LanguageCode, "language.choose"), replyMarkup: LanguageKeyboard.Get(), cancellationToken: token); break;
             case MenuCommand.Settings:
                 await bot.SendMessage(message.Chat.Id, $"⚙ SETTINGS{Environment.NewLine}Language: {player.LanguageCode.ToUpperInvariant()}{Environment.NewLine}Duel invites: {(player.AllowDuelInvites ? "On" : "Off")}{Environment.NewLine}Chat notifications: {(player.ChatNotifications ? "On" : "Off")}{Environment.NewLine}VIP: {(player.IsVip ? "Active" : "Inactive")}", replyMarkup: FeatureKeyboards.Settings(), cancellationToken: token); break;
-            case MenuCommand.Help: await bot.SendMessage(message.Chat.Id, Help(player.LanguageCode), cancellationToken: token); break;
+            case MenuCommand.Help: await bot.SendMessage(message.Chat.Id, _text.Get(player.LanguageCode, "help.text"), cancellationToken: token); break;
         }
     }
 
@@ -56,15 +57,14 @@ public sealed class GameMenuHandler
             "🎁 Claim Daily Reward" => _rewards.ClaimDaily(player),
             _ => null
         };
-        if (result is not null) { await bot.SendMessage(message.Chat.Id, result.Message, cancellationToken: token); return true; }
+        if (result is not null) { if (result.Success) await _players.SaveAsync(player, token); await bot.SendMessage(message.Chat.Id, result.Message, cancellationToken: token); return true; }
         if (message.Text == "🌍 Change Language") { await bot.SendMessage(message.Chat.Id, "Choose language:", replyMarkup: LanguageKeyboard.Get(), cancellationToken: token); return true; }
-        if (message.Text == "⚔ Toggle Duel Invites") { player.AllowDuelInvites = !player.AllowDuelInvites; await bot.SendMessage(message.Chat.Id, $"Duel invitations: {(player.AllowDuelInvites ? "On" : "Off")}", replyMarkup: FeatureKeyboards.Settings(), cancellationToken: token); return true; }
-        if (message.Text == "🔔 Toggle Chat Notifications") { player.ChatNotifications = !player.ChatNotifications; await bot.SendMessage(message.Chat.Id, $"Chat notifications: {(player.ChatNotifications ? "On" : "Off")}", replyMarkup: FeatureKeyboards.Settings(), cancellationToken: token); return true; }
-        if (message.Text is "🇦🇿 Azərbaycanca" or "🇹🇷 Türkçe" or "🇬🇧 English")
+        if (message.Text == "⚔ Toggle Duel Invites") { player.AllowDuelInvites = !player.AllowDuelInvites; await _players.SaveAsync(player, token); await bot.SendMessage(message.Chat.Id, $"Duel invitations: {(player.AllowDuelInvites ? "On" : "Off")}", replyMarkup: FeatureKeyboards.Settings(), cancellationToken: token); return true; }
+        if (message.Text == "🔔 Toggle Chat Notifications") { player.ChatNotifications = !player.ChatNotifications; await _players.SaveAsync(player, token); await bot.SendMessage(message.Chat.Id, $"Chat notifications: {(player.ChatNotifications ? "On" : "Off")}", replyMarkup: FeatureKeyboards.Settings(), cancellationToken: token); return true; }
+        if (message.Text is not null && LanguageKeyboard.TryGetCode(message.Text, out var languageCode))
         {
-            player.LanguageCode = message.Text.StartsWith("🇦🇿") ? "az" : message.Text.StartsWith("🇹🇷") ? "tr" : "en";
-            var confirmation = player.LanguageCode switch { "az" => "✅ Dil Azərbaycanca olaraq dəyişdirildi.", "tr" => "✅ Dil Türkçe olarak değiştirildi.", _ => "✅ Language changed to English." };
-            await bot.SendMessage(message.Chat.Id, confirmation, replyMarkup: MainMenuKeyboard.Get(player.LanguageCode), cancellationToken: token); return true;
+            player.LanguageCode = languageCode; await _players.SaveAsync(player, token);
+            await bot.SendMessage(message.Chat.Id, _text.Get(player.LanguageCode, "language.changed"), replyMarkup: MainMenuKeyboard.Get(player.LanguageCode), cancellationToken: token); return true;
         }
         if (message.Text == "↩ Main Menu") { await bot.SendMessage(message.Chat.Id, "Main menu", replyMarkup: MainMenuKeyboard.Get(player.LanguageCode), cancellationToken: token); return true; }
         return false;
@@ -74,23 +74,8 @@ public sealed class GameMenuHandler
     {
         var players = (await _players.GetAllAsync()).OrderByDescending(x => x.ArenaWins).ThenByDescending(x => x.Power).Take(10).ToArray();
         var lines = players.Select((x, i) => $"{i + 1}. {x.Username} · {x.ArenaWins}W · {x.Power} Power");
-        var clans = _clans.GetRankings().Take(5).Select((x, i) => $"{i + 1}. {x.Name} · {x.MemberIds.Count} members");
+        var clans = (await _clans.GetRankingsAsync(token)).Take(5).Select((x, i) => $"{i + 1}. {x.Name} · {x.Members.Count} members");
         await bot.SendMessage(chatId, $"🏆 GLOBAL RANKINGS{Environment.NewLine}{string.Join(Environment.NewLine, lines)}{Environment.NewLine}{Environment.NewLine}👥 CLANS{Environment.NewLine}{string.Join(Environment.NewLine, clans)}", cancellationToken: token);
     }
 
-    private static string Help(string language) => language switch
-    {
-        "az" => """
-            ❓ KÖMƏK
-            Arena: online oyunçu seçin və duel göndərin. Döyüşdə hücum və müdafiə zonasını seçib raundu təsdiqləyin. Global Chat yalnız otaq üzvlərinə açıqdır. Rewards bölməsindən nickname ilə Gold hədiyyə edə bilərsiniz. /exit chat-dan, /cancel giriş rejimindən çıxır.
-            """,
-        "tr" => """
-            ❓ YARDIM
-            Arena: çevrimiçi oyuncuyu seçip düello daveti gönderin. Savaşta saldırı ve savunma bölgesini seçip raundu onaylayın. Global Chat yalnız oda üyelerine açıktır. Rewards bölümünden nickname ile Gold gönderebilirsiniz. /exit sohbetten, /cancel giriş modundan çıkar.
-            """,
-        _ => """
-            ❓ HELP
-            Arena: select an online player and send a duel invitation. In battle choose attack and defense zones, then submit the round. Global Chat is visible only to room members. Rewards lets you send Gold by nickname. /exit leaves chat; /cancel cancels input mode.
-            """
-    };
 }

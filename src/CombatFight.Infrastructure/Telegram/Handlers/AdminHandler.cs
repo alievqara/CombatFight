@@ -1,0 +1,14 @@
+using CombatFight.Application.Features.Admin;
+using CombatFight.Application.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Telegram.Bot;
+using Telegram.Bot.Types;
+namespace CombatFight.Infrastructure.Telegram.Handlers;
+public sealed class AdminHandler
+{
+    private readonly HashSet<long> _admins;private readonly AdminService _admin;private readonly IPlayerService _players;private readonly ILogger<AdminHandler> _logger;
+    public AdminHandler(IConfiguration config,AdminService admin,IPlayerService players,ILogger<AdminHandler> logger){_admin=admin;_players=players;_logger=logger;_admins=(config["Admin:TelegramIds"]??string.Empty).Split(',',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Select(x=>long.TryParse(x,out var id)?id:0).Where(x=>x>0).ToHashSet();}
+    public async Task<bool> TryHandleAsync(ITelegramBotClient bot,Message message,CancellationToken ct)
+    {if(message.From is null||message.Text is null||!message.Text.StartsWith("/admin",StringComparison.OrdinalIgnoreCase))return false;if(!_admins.Contains(message.From.Id)){await bot.SendMessage(message.Chat.Id,"Admin access denied.",cancellationToken:ct);return true;}var parts=message.Text.Split(' ',4,StringSplitOptions.RemoveEmptyEntries);if(parts.Length<2){await bot.SendMessage(message.Chat.Id,"/admin stats | grant NICK GOLD GEMS | broadcast MESSAGE",cancellationToken:ct);return true;}switch(parts[1].ToLowerInvariant()){case "stats":var s=await _admin.StatsAsync(ct);await bot.SendMessage(message.Chat.Id,$"Players: {s.TotalPlayers}\nActive today: {s.ActiveToday}\nActive battles: {s.ActiveBattles}\nClans: {s.TotalClans}",cancellationToken:ct);break;case "grant":if(parts.Length<4){await bot.SendMessage(message.Chat.Id,"Usage: /admin grant Nickname gold,gems",cancellationToken:ct);break;}var values=parts[3].Split(',',StringSplitOptions.TrimEntries);var ok=values.Length==2&&int.TryParse(values[0],out var gold)&&int.TryParse(values[1],out var gems)&&await _admin.GrantAsync(parts[2],gold,gems,ct);await bot.SendMessage(message.Chat.Id,ok?"Grant completed.":"Grant failed.",cancellationToken:ct);_logger.LogInformation("Admin {AdminId} grant command for {Nickname}: {Result}",message.From.Id,parts[2],ok);break;case "broadcast":if(parts.Length<3)break;var raw=message.Text[(message.Text.IndexOf("broadcast",StringComparison.OrdinalIgnoreCase)+9)..].Trim();foreach(var player in await _players.GetAllAsync(ct)){try{await bot.SendMessage(player.TelegramId,raw,cancellationToken:ct);}catch{}}_logger.LogInformation("Admin {AdminId} broadcast sent",message.From.Id);break;}return true;}
+}

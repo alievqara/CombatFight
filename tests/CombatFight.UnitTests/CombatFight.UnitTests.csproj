@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CombatFight.Application\CombatFight.Application.csproj" />
     <ProjectReference Include="..\..\src\CombatFight.Domain\CombatFight.Domain.csproj" />
+    <ProjectReference Include="..\..\src\CombatFight.Infrastructure\CombatFight.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\CombatFight.Persistence\CombatFight.Persistence.csproj" />
   </ItemGroup>
 </Project>

@@ -1,25 +1,24 @@
+using CombatFight.Application.Services;
 namespace CombatFight.Infrastructure.Telegram.Keyboards;
-
 public static class MenuText
 {
-    public static MenuCommand Resolve(string text) => text switch
+    private static ILocalizationService? _localization;
+    private static readonly IReadOnlyDictionary<MenuCommand, string> Keys = new Dictionary<MenuCommand, string>
     {
-        "⚔ Arena" => MenuCommand.Arena,
-        "👤 Profile" or "👤 Profil" => MenuCommand.Profile,
-        "🎒 Inventory" or "🎒 İnventar" or "🎒 Envanter" => MenuCommand.Inventory,
-        "🧥 Equipment" or "🧥 Avadanlıq" or "🧥 Ekipman" => MenuCommand.Equipment,
-        "🛒 Shop" or "🛒 Mağaza" => MenuCommand.Shop,
-        "💎 Premium" => MenuCommand.Premium,
-        "🏆 Rankings" or "🏆 Reytinq" or "🏆 Sıralama" => MenuCommand.Rankings,
-        "📜 Quests" or "📜 Tapşırıqlar" or "📜 Görevler" => MenuCommand.Quests,
-        "👥 Clan" or "👥 Klan" => MenuCommand.Clan,
-        "💬 Global Chat" or "💬 Qlobal Çat" or "💬 Global Sohbet" => MenuCommand.GlobalChat,
-        "🐾 Pets" or "🐾 Heyvanlar" or "🐾 Evcil Hayvanlar" => MenuCommand.Pets,
-        "🐉 Mounts" or "🐉 Miniklər" or "🐉 Binekler" => MenuCommand.Mounts,
-        "🎁 Rewards" or "🎁 Mükafatlar" or "🎁 Ödüller" => MenuCommand.Rewards,
-        "🌍 Language" or "🌍 Dil" => MenuCommand.Language,
-        "⚙ Settings" or "⚙ Tənzimləmələr" or "⚙ Ayarlar" => MenuCommand.Settings,
-        "❓ Help" or "❓ Kömək" or "❓ Yardım" => MenuCommand.Help,
-        _ => MenuCommand.Unknown
+        [MenuCommand.Arena]="menu.arena", [MenuCommand.Profile]="menu.profile", [MenuCommand.Inventory]="menu.inventory",
+        [MenuCommand.Equipment]="menu.equipment", [MenuCommand.Shop]="menu.shop", [MenuCommand.Premium]="menu.premium",
+        [MenuCommand.Rankings]="menu.rankings", [MenuCommand.Quests]="menu.quests", [MenuCommand.Clan]="menu.clan",
+        [MenuCommand.GlobalChat]="menu.chat", [MenuCommand.Friends]="menu.friends", [MenuCommand.Pets]="menu.pets",
+        [MenuCommand.Mounts]="menu.mounts", [MenuCommand.Rewards]="menu.rewards", [MenuCommand.Language]="menu.language",
+        [MenuCommand.Settings]="menu.settings", [MenuCommand.Help]="menu.help"
     };
+    public static void Configure(ILocalizationService localization) => _localization = localization;
+    public static MenuCommand Resolve(string text)
+    {
+        if (_localization is null) return MenuCommand.Unknown;
+        foreach (var language in _localization.SupportedLanguages)
+            foreach (var entry in Keys)
+                if (string.Equals(text, _localization.Get(language, entry.Value), StringComparison.Ordinal)) return entry.Key;
+        return MenuCommand.Unknown;
+    }
 }

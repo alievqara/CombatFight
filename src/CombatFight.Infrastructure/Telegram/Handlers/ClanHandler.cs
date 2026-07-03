@@ -20,8 +20,8 @@ public sealed class ClanHandler
         if (message.From is null) return;
         var player = await _players.GetByTelegramIdAsync(message.From.Id);
         if (player is null) { await bot.SendMessage(message.Chat.Id, "Send /start first.", cancellationToken: token); return; }
-        var clan = _clans.GetFor(player);
-        var info = clan is null ? "You are not in a clan." : $"👥 {clan.Name} · Level {clan.Level} · Members {clan.MemberIds.Count}/100 · Score {clan.Score}";
+        var clan = await _clans.GetForAsync(player, token);
+        var info = clan is null ? "You are not in a clan." : $"👥 {clan.Name} · Level {clan.Level} · Members {clan.Members.Count}/100 · Score {clan.Score}";
         await bot.SendMessage(message.Chat.Id, info, replyMarkup: FeatureKeyboards.Clan(), cancellationToken: token);
     }
 
@@ -39,7 +39,7 @@ public sealed class ClanHandler
         if (player is null) return;
         if (message.Text == "/cancel" || message.Text == "↩ Main Menu")
         { await bot.SendMessage(message.Chat.Id, "Clan action cancelled.", replyMarkup: MainMenuKeyboard.Get(player.LanguageCode), cancellationToken: token); return; }
-        var result = mode == "create" ? _clans.Create(player, message.Text ?? "") : _clans.Join(player, message.Text ?? "");
+        var result = mode == "create" ? await _clans.CreateAsync(player, message.Text ?? "", token) : await _clans.JoinAsync(player, message.Text ?? "", token);
         await bot.SendMessage(message.Chat.Id, result.Message, replyMarkup: FeatureKeyboards.Clan(), cancellationToken: token);
     }
 
@@ -48,6 +48,6 @@ public sealed class ClanHandler
         if (message.From is null) return;
         var player = await _players.GetByTelegramIdAsync(message.From.Id);
         if (player is null) return;
-        await bot.SendMessage(message.Chat.Id, _clans.Leave(player).Message, replyMarkup: FeatureKeyboards.Clan(), cancellationToken: token);
+        await bot.SendMessage(message.Chat.Id, (await _clans.LeaveAsync(player, token)).Message, replyMarkup: FeatureKeyboards.Clan(), cancellationToken: token);
     }
 }

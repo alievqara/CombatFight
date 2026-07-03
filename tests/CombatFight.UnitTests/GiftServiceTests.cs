@@ -1,16 +1,3 @@
-using CombatFight.Application.Features.Economy;
-using CombatFight.Domain.Enums;
-using CombatFight.Persistence.Repositories;
-namespace CombatFight.UnitTests;
-public sealed class GiftServiceTests
-{
-    [Fact]
-    public async Task Gold_gift_moves_balance_by_nickname()
-    {
-        var players = new PlayerService(new PlayerRepository());
-        var sender = await players.CreateAsync(1, "Sender", CharacterType.Lion);
-        var recipient = await players.CreateAsync(2, "Receiver", CharacterType.Wolf);
-        var result = await new GiftService(players).SendGoldAsync(sender, "receiver", 200);
-        Assert.True(result.Success); Assert.Equal(300, sender.Gold); Assert.Equal(700, recipient.Gold);
-    }
-}
+using CombatFight.Application.Features.Economy;using CombatFight.Domain.Enums;namespace CombatFight.UnitTests;
+public sealed class GiftServiceTests{[Fact]public async Task Gold_gift_moves_balance_by_nickname(){var p=new InMemoryPlayerService();var s=await p.CreateAsync(1,"Sender",CharacterType.Lion);var r=await p.CreateAsync(2,"Receiver",CharacterType.Wolf);var result=await new GiftService(p,new InMemoryEconomyStore()).SendGoldAsync(s,"receiver",200);Assert.True(result.Success);Assert.Equal(300,s.Gold);Assert.Equal(700,r.Gold);}
+[Fact]public async Task Gift_rejects_self_and_invalid_amount(){var p=new InMemoryPlayerService();var s=await p.CreateAsync(1,"Sender",CharacterType.Lion);var service=new GiftService(p,new InMemoryEconomyStore());Assert.False((await service.SendGoldAsync(s,"Sender",100)).Success);Assert.False((await service.SendGoldAsync(s,"Nobody",-1)).Success);Assert.Equal(500,s.Gold);}}
