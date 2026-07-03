@@ -1,0 +1,16 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\CombatFight.Application\CombatFight.Application.csproj" />
+    <ProjectReference Include="..\CombatFight.Contracts\CombatFight.Contracts.csproj" />
+    <ProjectReference Include="..\CombatFight.Domain\CombatFight.Domain.csproj" />
+    <ProjectReference Include="..\CombatFight.Shared\CombatFight.Shared.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

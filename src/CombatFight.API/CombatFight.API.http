@@ -1,0 +1,6 @@
+@CombatFight.API_HostAddress = http://localhost:5057
+
+GET {{CombatFight.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

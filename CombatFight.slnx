@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CombatFight.API/CombatFight.API.csproj" />
+    <Project Path="src/CombatFight.Application/CombatFight.Application.csproj" />
+    <Project Path="src/CombatFight.Contracts/CombatFight.Contracts.csproj" />
+    <Project Path="src/CombatFight.Domain/CombatFight.Domain.csproj" />
+    <Project Path="src/CombatFight.GameEngine/CombatFight.GameEngine.csproj" />
+    <Project Path="src/CombatFight.Infrastructure/CombatFight.Infrastructure.csproj" />
+    <Project Path="src/CombatFight.Persistence/CombatFight.Persistence.csproj" />
+    <Project Path="src/CombatFight.Shared/CombatFight.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CombatFight.UnitTests/CombatFight.UnitTests.csproj" />
+  </Folder>
+</Solution>
